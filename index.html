@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Invoice maker · Norayza Enterprises</title>
+<meta name="description" content="Sliding window bills with live totals, GST and amount in words.">
+<meta name="theme-color" content="#16181c">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/favicon.png">
+<style>
+  :root{
+    --ink:#16181c; --ink-2:#2a2d33; --muted:#6b7079; --line:#e3e1dc; --bg:#f4f2ee;
+    --card:#fff; --gold:#b8913a; --gold-2:#d9b45a; --danger:#b3412e;
+    --radius:10px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font:15px/1.45 var(--font);color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
+
+  /* ---------- header ---------- */
+  .top{background:var(--ink);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px}
+  .top img{height:46px;border-radius:6px}
+  .top h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.2px}
+  .top p{margin:2px 0 0;color:#b9bcc2;font-size:13px}
+  .top .actions{margin-left:auto;display:flex;gap:8px}
+
+  .btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;
+       padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;min-height:42px}
+  .btn.gold{background:var(--gold);border-color:var(--gold);color:#fff}
+  .btn.ghost{background:transparent;color:#fff;border-color:#4a4e56}
+  .btn.small{padding:6px 10px;min-height:34px;font-size:13px}
+  .btn.link{border:none;background:none;color:var(--danger);padding:6px 4px;min-height:auto}
+  .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+
+  /* ---------- layout ---------- */
+  .wrap{display:grid;grid-template-columns:minmax(340px,480px) 1fr;gap:20px;padding:20px;max-width:1500px;margin:0 auto;align-items:start}
+  .form{display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 12px;font-weight:700}
+  .card h2 small{text-transform:none;letter-spacing:0;font-weight:400}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px}
+  .grid .full{grid-column:1/-1}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+  label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);font-weight:600}
+  input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid #d4d1ca;border-radius:8px;
+       padding:9px 10px;width:100%;min-width:0;min-height:42px}
+  textarea{resize:vertical;min-height:70px}
+  input[type=number]{-moz-appearance:textfield}
+
+  .item{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;background:#fbfaf8}
+  .item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .item-head strong{font-size:14px}
+  .item-foot{font-size:13px;color:var(--muted);margin-top:8px;text-align:right}
+  .item-foot b{color:var(--ink)}
+  .row-inline{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+  .row-inline label{flex-direction:row;align-items:center;gap:8px}
+  .row-inline select{width:auto}
+
+  details.card summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  details.card summary::-webkit-details-marker{display:none}
+  details.card summary h2{margin:0}
+  details.card summary::after{content:"▾";color:var(--muted)}
+  details[open].card summary::after{content:"▴"}
+  details.card[open] summary{margin-bottom:12px}
+  .hint{font-size:12.5px;color:var(--muted);margin:-6px 0 10px}
+
+  /* ---------- preview ---------- */
+  .preview-col{position:sticky;top:20px}
+  .preview-label{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:700;margin-bottom:8px}
+  .sheet-holder{overflow:hidden}
+  .sheet{width:794px;min-height:1123px;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.12);transform-origin:top left;
+         font-size:13px;color:#1b1d21;display:flex;flex-direction:column}
+
+  .inv-head{background:var(--ink);color:#fff;padding:26px 36px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+  .inv-head img{height:96px;display:block}
+  .inv-title{text-align:right}
+  .inv-title h3{margin:0;font-size:30px;letter-spacing:6px;color:var(--gold-2);font-weight:700}
+  .inv-title .tag{font-size:11px;letter-spacing:2px;color:#c9ccd2;margin-top:2px}
+  .inv-title .no{margin-top:10px;font-size:13px;color:#fff}
+  .inv-title .dt{font-size:13px;color:#c9ccd2}
+  .inv-body{padding:26px 36px;flex:1;display:flex;flex-direction:column}
+  .parties{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:22px}
+  .parties h4{margin:0 0 6px;font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+  .parties .nm{font-weight:700;font-size:15px}
+  .parties .sub{color:#555a62;white-space:pre-line}
+  .parties .from{text-align:right}
+
+  table.items{width:100%;border-collapse:collapse}
+  table.items th{background:#f2efe8;text-align:left;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#4b4f57;padding:9px 8px;border-bottom:2px solid var(--gold)}
+  table.items td{padding:9px 8px;border-bottom:1px solid #ebe8e1;vertical-align:top}
+  table.items .num{text-align:right;white-space:nowrap}
+  table.items .desc small{display:block;color:#7a7f87}
+  .sumrow{display:grid;grid-template-columns:1fr 290px;gap:24px;margin-top:18px}
+  .words{font-size:12.5px;color:#4b4f57}
+  .words b{display:block;color:#1b1d21;font-size:13.5px;margin-top:2px}
+  table.totals{width:100%;border-collapse:collapse}
+  table.totals td{padding:6px 8px}
+  table.totals td:last-child{text-align:right;white-space:nowrap}
+  table.totals tr.grand td{background:var(--ink);color:#fff;font-weight:700;font-size:15px;padding:10px 8px}
+  table.totals tr.grand td:last-child{color:var(--gold-2)}
+  table.totals tr.bal td{font-weight:700;border-top:1px solid #ddd}
+  .meta{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:20px;font-size:12.5px}
+  .meta h4{margin:0 0 4px;font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+  .meta .txt{white-space:pre-line;color:#3d4148}
+  .sign{margin-top:auto;padding-top:40px;display:flex;justify-content:flex-end}
+  .sign div{text-align:center;min-width:220px}
+  .sign .line{border-top:1px solid #999;margin-top:46px;padding-top:6px;color:#555a62;font-size:12px}
+  .inv-foot{background:#f2efe8;border-top:3px solid var(--gold);padding:10px 36px;font-size:11px;color:#6b7079;text-align:center;letter-spacing:1px}
+
+  /* ---------- mobile ---------- */
+  .tabs,.mbar{display:none}
+  @media (max-width: 900px){
+    .top{padding:12px 14px}
+    .top img{height:38px}
+    .top h1{font-size:17px}
+    .top p{display:none}
+    .top .actions{display:none}
+    .wrap{display:block;padding:12px 12px 96px}
+    .tabs{display:flex;position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 12px 8px;gap:6px}
+    .tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px;font:inherit;font-weight:650;color:var(--muted);min-height:42px}
+    .tabs button[aria-selected=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+    body[data-view=edit] .preview-col{display:none}
+    body[data-view=preview] .form{display:none}
+    .preview-col{position:static}
+    .preview-label{display:none}
+    .card{padding:14px}
+    .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--ink);color:#fff;
+          padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:10px;align-items:center;box-shadow:0 -4px 20px rgba(0,0,0,.2)}
+    .mbar .tot{flex:1;line-height:1.2}
+    .mbar .tot small{display:block;color:#b9bcc2;font-size:11.5px}
+    .mbar .tot b{font-size:18px;color:var(--gold-2)}
+  }
+  @media (max-width: 420px){
+    .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid3 .rate{grid-column:1/-1}
+  }
+
+  /* ---------- print ---------- */
+  @page{size:A4;margin:0}
+  @media print{
+    html,body{background:#fff}
+    .top,.tabs,.mbar,.form,.preview-label{display:none!important}
+    .wrap{display:block;padding:0;margin:0;max-width:none}
+    .preview-col{display:block!important;position:static}
+    .sheet-holder{height:auto!important;overflow:visible}
+    .sheet{transform:none!important;box-shadow:none;width:210mm;min-height:297mm}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body data-view="edit">
+
+<header class="top">
+  <img src="assets/logo.jpg" alt="Norayza Enterprises logo">
+  <div>
+    <h1>Invoice maker</h1>
+    <p>Sliding window bills with live totals, GST and amount in words.</p>
+  </div>
+  <div class="actions">
+    <button class="btn ghost" id="newBtn" type="button">New invoice</button>
+    <button class="btn gold" id="printBtn" type="button">Print / Save PDF</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" aria-selected="true" data-tab="edit">Edit</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="preview">Preview</button>
+</nav>
+
+<main class="wrap">
+  <!-- ================= FORM ================= -->
+  <section class="form" id="form">
+    <div class="card">
+      <h2>Invoice</h2>
+      <div class="grid">
+        <label>Invoice no.<input id="invNo"></label>
+        <label>Date<input id="invDate" type="date"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Bill to</h2>
+      <div class="grid">
+        <label class="full">Customer name<input id="custName" autocomplete="off"></label>
+        <label>Phone<input id="custPhone" type="tel" inputmode="tel"></label>
+        <label>GSTIN (optional)<input id="custGst" autocapitalize="characters"></label>
+        <label class="full">Site / address<textarea id="custAddr" rows="2"></textarea></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Items</h2>
+      <div class="row-inline">
+        <label>Size unit
+          <select id="unit">
+            <option value="ft">Feet</option>
+            <option value="in">Inches</option>
+            <option value="mm">Millimetres</option>
+          </select>
+        </label>
+      </div>
+      <div id="items"></div>
+      <button class="btn small" id="addItem" type="button">+ Add item</button>
+    </div>
+
+    <div class="card">
+      <h2>Charges</h2>
+      <div class="grid">
+        <label>Installation / transport ₹<input id="install" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label>Discount ₹<input id="discount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label>GST rate
+          <select id="gstRate">
+            <option value="0">0%</option><option value="5">5%</option><option value="12">12%</option>
+            <option value="18" selected>18%</option><option value="28">28%</option>
+          </select>
+        </label>
+        <label>GST type
+          <select id="gstType">
+            <option value="intra">CGST + SGST (same state)</option>
+            <option value="inter">IGST (other state)</option>
+            <option value="none">No GST</option>
+          </select>
+        </label>
+        <label>Advance received ₹<input id="advance" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label>Payment method
+          <select id="payMethod">
+            <option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Cheque</option><option>Card</option>
+          </select>
+        </label>
+        <label class="full">Note<textarea id="note" rows="3"></textarea></label>
+      </div>
+    </div>
+
+    <details class="card" id="companyCard">
+      <summary><h2>Your company details</h2></summary>
+      <p class="hint">Filled once, remembered in this browser.</p>
+      <div class="grid">
+        <label class="full">Address<textarea id="coAddr" rows="2"></textarea></label>
+        <label>Phone<input id="coPhone" type="tel" inputmode="tel"></label>
+        <label>Email<input id="coEmail" type="email" inputmode="email"></label>
+        <label class="full">GSTIN<input id="coGst" autocapitalize="characters"></label>
+        <label class="full">Bank / UPI details<textarea id="coBank" rows="3"></textarea></label>
+      </div>
+    </details>
+  </section>
+
+  <!-- ================= PREVIEW ================= -->
+  <section class="preview-col">
+    <div class="preview-label">Live preview · A4</div>
+    <div class="sheet-holder" id="holder">
+      <article class="sheet" id="sheet">
+        <div class="inv-head">
+          <img src="assets/logo.jpg" alt="Norayza Enterprises">
+          <div class="inv-title">
+            <h3>INVOICE</h3>
+            <div class="tag" id="pTag">GST TAX INVOICE</div>
+            <div class="no">NO. <span id="pNo"></span></div>
+            <div class="dt"><b>Date:</b> <span id="pDate"></span></div>
+          </div>
+        </div>
+        <div class="inv-body">
+          <div class="parties">
+            <div>
+              <h4>Billed to</h4>
+              <div class="nm" id="pCust">—</div>
+              <div class="sub" id="pCustSub"></div>
+            </div>
+            <div class="from">
+              <h4>From</h4>
+              <div class="nm">Norayza Enterprises</div>
+              <div class="sub" id="pCo"></div>
+            </div>
+          </div>
+
+          <table class="items">
+            <thead><tr><th>Item</th><th class="num" id="pSizeH">Size (ft)</th><th class="num">Qty</th><th class="num">Sq.ft</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+            <tbody id="pItems"></tbody>
+          </table>
+
+          <div class="sumrow">
+            <div class="words">Amount in words:<b id="pWords"></b></div>
+            <table class="totals" id="pTotals"></table>
+          </div>
+
+          <div class="meta">
+            <div>
+              <h4>Payment</h4>
+              <div class="txt" id="pPay"></div>
+            </div>
+            <div>
+              <h4>Note</h4>
+              <div class="txt" id="pNote"></div>
+            </div>
+          </div>
+
+          <div class="sign"><div>For Norayza Enterprises<div class="line">Authorised signatory</div></div></div>
+        </div>
+        <div class="inv-foot">SLIDING WINDOWS &nbsp;|&nbsp; ALUMINIUM SOLUTIONS</div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<div class="mbar">
+  <div class="tot"><small>Total</small><b id="mTotal">₹0.00</b></div>
+  <button class="btn small ghost" id="mNew" type="button">New</button>
+  <button class="btn gold" id="mPrint" type="button">PDF</button>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const LS_CO = 'norayza.company', LS_DRAFT = 'norayza.draft', LS_LAST = 'norayza.lastNo';
+
+  const TRACKS = ['2-Track Sliding Window','3-Track Sliding Window','2-Track Sliding Window with Mesh','3-Track Sliding Window with Mesh','Sliding Door','Fixed Glass','Openable Window','Ventilator'];
+  const THICK = ['Jindal','Jindal 1.2 mm','Jindal 1.5 mm','Hindalco','Domal','Standard'];
+  const DEFAULT_NOTE = 'Goods once sold will not be taken back.\nWarranty as per manufacturer terms.\nSubject to local jurisdiction.';
+
+  const inr = n => '₹' + (Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+  const fmtDate = iso => iso ? iso.split('-').reverse().join('-') : '';
+  const fy = (iso) => { const d = iso ? new Date(iso) : new Date(); const y = d.getFullYear(), s = d.getMonth() >= 3 ? y : y-1; return `${s}-${String(s+1).slice(2)}`; };
+  const unitToFt = { ft: 1, in: 1/12, mm: 1/304.8 };
+
+  /* ---------- amount in words (Indian system) ---------- */
+  const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const TENS = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const two = n => n < 20 ? ONES[n] : TENS[Math.floor(n/10)] + (n%10 ? ' ' + ONES[n%10] : '');
+  const three = n => { const h = Math.floor(n/100), r = n%100; return (h ? ONES[h] + ' Hundred' + (r ? ' ' : '') : '') + (r ? two(r) : ''); };
+  function words(n){
+    if (n === 0) return 'Zero';
+    const parts = []; const crore = Math.floor(n/1e7); n %= 1e7;
+    if (crore) parts.push((crore > 999 ? words(crore) : three(crore)) + ' Crore');
+    const lakh = Math.floor(n/1e5); n %= 1e5; if (lakh) parts.push(two(lakh) + ' Lakh');
+    const th = Math.floor(n/1e3); n %= 1e3; if (th) parts.push(two(th) + ' Thousand');
+    if (n) parts.push(three(n));
+    return parts.join(' ');
+  }
+  function amountWords(amt){
+    const paise = Math.round(amt*100), r = Math.floor(paise/100), p = paise % 100;
+    return words(r) + ' Rupees' + (p ? ' and ' + words(p) + ' Paise' : '') + ' Only';
+  }
+
+  /* ---------- items ---------- */
+  let items = [];
+  const newItem = () => ({ track: TRACKS[0], thick: 'Jindal', loc: '', w: '', h: '', qty: 1, rate: '' });
+  const opts = (list, sel) => list.map(o => `<option${o===sel?' selected':''}>${esc(o)}</option>`).join('');
+
+  function renderItems(){
+    const u = $('unit').value;
+    $('items').innerHTML = items.map((it,i) => `
+      <div class="item" data-i="${i}">
+        <div class="item-head"><strong>Item ${i+1}</strong>${items.length>1?`<button class="btn link" type="button" data-del="${i}">Remove</button>`:''}</div>
+        <div class="grid">
+          <label>Track layout<select data-k="track">${opts(TRACKS.includes(it.track)?TRACKS:[it.track,...TRACKS], it.track)}</select></label>
+          <label>Thickness<input data-k="thick" list="thickList" value="${esc(it.thick)}"></label>
+          <label class="full">Location / colour / glass (optional)<input data-k="loc" value="${esc(it.loc)}" placeholder="e.g. Bedroom · Black · 5 mm clear"></label>
+        </div>
+        <div class="grid3" style="margin-top:10px">
+          <label>Width (${u})<input data-k="w" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.w)}"></label>
+          <label>Height (${u})<input data-k="h" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.h)}"></label>
+          <label>Qty<input data-k="qty" type="number" inputmode="numeric" min="1" step="1" value="${esc(it.qty)}"></label>
+          <label class="rate">Rate ₹ / sq.ft<input data-k="rate" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.rate)}"></label>
+        </div>
+        <div class="item-foot" data-foot></div>
+      </div>`).join('') + `<datalist id="thickList">${THICK.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
+    update();
+  }
+
+  $('items').addEventListener('input', e => {
+    const k = e.target.dataset.k; if (!k) return;
+    const i = +e.target.closest('.item').dataset.i; items[i][k] = e.target.value; update();
+  });
+  $('items').addEventListener('click', e => {
+    const d = e.target.dataset.del; if (d === undefined) return;
+    items.splice(+d,1); renderItems();
+  });
+  $('addItem').onclick = () => { items.push(newItem()); renderItems();
+    const all = document.querySelectorAll('.item'); all[all.length-1].scrollIntoView({behavior:'smooth',block:'center'}); };
+  $('unit').addEventListener('change', renderItems);
+
+  /* ---------- calc + preview ---------- */
+  const fields = ['invNo','invDate','custName','custPhone','custGst','custAddr','unit','install','discount','gstRate','gstType','advance','payMethod','note'];
+  const coFields = ['coAddr','coPhone','coEmail','coGst','coBank'];
+
+  function update(){
+    const u = $('unit').value, f = unitToFt[u];
+    let sub = 0;
+    const rows = items.map((it,i) => {
+      const w = num(it.w), h = num(it.h), q = Math.max(0, num(it.qty)), r = num(it.rate);
+      const sqft = w*f * h*f * q, amt = sqft * r; sub += amt;
+      const foot = document.querySelector(`.item[data-i="${i}"] [data-foot]`);
+      if (foot) foot.innerHTML = `${sqft.toFixed(2)} sq.ft × ${inr(r)} = <b>${inr(amt)}</b>`;
+      return `<tr><td class="desc">${esc(it.track)}${it.thick?' · '+esc(it.thick):''}${it.loc?`<small>${esc(it.loc)}</small>`:''}</td>
+        <td class="num">${w} × ${h}</td><td class="num">${q}</td><td class="num">${sqft.toFixed(2)}</td><td class="num">${inr(r)}</td><td class="num">${inr(amt)}</td></tr>`;
+    });
+    $('pItems').innerHTML = rows.join('');
+    $('pSizeH').textContent = `Size (${u})`;
+
+    const inst = num($('install').value), disc = num($('discount').value), adv = num($('advance').value);
+    const type = $('gstType').value, rate = type === 'none' ? 0 : num($('gstRate').value);
+    const taxable = Math.max(0, sub + inst - disc);
+    const tax = Math.round(taxable * rate) / 100;
+    const total = Math.round((taxable + tax) * 100) / 100;
+
+    let t = `<tr><td>Sub-total</td><td>${inr(sub)}</td></tr>`;
+    if (inst) t += `<tr><td>Installation / transport</td><td>${inr(inst)}</td></tr>`;
+    if (disc) t += `<tr><td>Discount</td><td>− ${inr(disc)}</td></tr>`;
+    t += `<tr><td>Taxable value</td><td>${inr(taxable)}</td></tr>`;
+    if (type === 'intra') t += `<tr><td>CGST ${rate/2}%</td><td>${inr(tax/2)}</td></tr><tr><td>SGST ${rate/2}%</td><td>${inr(tax/2)}</td></tr>`;
+    if (type === 'inter') t += `<tr><td>IGST ${rate}%</td><td>${inr(tax)}</td></tr>`;
+    t += `<tr class="grand"><td>Total</td><td>${inr(total)}</td></tr>`;
+    if (adv) t += `<tr><td>Advance received</td><td>− ${inr(adv)}</td></tr><tr class="bal"><td>Balance due</td><td>${inr(total-adv)}</td></tr>`;
+    $('pTotals').innerHTML = t;
+    $('pWords').textContent = amountWords(total);
+    $('mTotal').textContent = inr(total);
+
+    $('pTag').textContent = type === 'none' ? 'BILL OF SUPPLY' : 'GST TAX INVOICE';
+    $('pNo').textContent = $('invNo').value;
+    $('pDate').textContent = fmtDate($('invDate').value);
+    $('pCust').textContent = $('custName').value || '—';
+    $('pCustSub').textContent = [$('custAddr').value, $('custPhone').value && 'Ph: '+$('custPhone').value, $('custGst').value && 'GSTIN: '+$('custGst').value.toUpperCase()].filter(Boolean).join('\n');
+    $('pCo').textContent = ['Sliding Windows | Aluminium Solutions', $('coAddr').value, $('coPhone').value && 'Ph: '+$('coPhone').value, $('coEmail').value, $('coGst').value && 'GSTIN: '+$('coGst').value.toUpperCase()].filter(Boolean).join('\n');
+    $('pPay').textContent = ['Payment method: ' + $('payMethod').value, $('coBank').value].filter(Boolean).join('\n');
+    $('pNote').textContent = $('note').value;
+
+    save(); fit();
+  }
+
+  /* ---------- storage ---------- */
+  function save(){
+    try {
+      const d = {}; fields.forEach(k => d[k] = $(k).value); d.items = items;
+      localStorage.setItem(LS_DRAFT, JSON.stringify(d));
+      const c = {}; coFields.forEach(k => c[k] = $(k).value);
+      localStorage.setItem(LS_CO, JSON.stringify(c));
+    } catch(_) {}
+  }
+  function nextNo(){
+    const last = localStorage.getItem(LS_LAST), f = fy();
+    const m = last && last.match(/^(.*?)(\d+)$/);
+    if (m && last.includes(f)) return m[1] + String(+m[2]+1).padStart(m[2].length,'0');
+    return `NE/${f}/001`;
+  }
+  function blank(){
+    fields.forEach(k => { const el = $(k); if (el.tagName === 'SELECT') el.selectedIndex = 0; else el.value = ''; });
+    $('gstRate').value = '18';
+    $('invNo').value = nextNo(); $('invDate').value = today(); $('note').value = DEFAULT_NOTE;
+    items = [newItem()];
+  }
+  function load(){
+    let c = {}, d = null;
+    try { c = JSON.parse(localStorage.getItem(LS_CO)) || {}; d = JSON.parse(localStorage.getItem(LS_DRAFT)); } catch(_) {}
+    coFields.forEach(k => $(k).value = c[k] || '');
+    if (!coFields.some(k => c[k])) $('companyCard').open = true;
+    if (d && d.items && d.items.length) { fields.forEach(k => { if (d[k] !== undefined) $(k).value = d[k]; }); items = d.items; }
+    else blank();
+    renderItems();
+  }
+
+  document.querySelectorAll(fields.concat(coFields).map(k => '#'+k).join(',')).forEach(el => {
+    el.addEventListener('input', update); el.addEventListener('change', update);
+  });
+
+  function newInvoice(){
+    if (!confirm('Start a new invoice? The current one will be cleared (company details are kept).')) return;
+    blank(); renderItems(); setView('edit'); window.scrollTo(0,0);
+  }
+  function doPrint(){
+    try { localStorage.setItem(LS_LAST, $('invNo').value); } catch(_) {}
+    const t = document.title; document.title = ($('invNo').value || 'Invoice').replace(/[\/\\]/g,'-') + (($('custName').value) ? ' - ' + $('custName').value : '');
+    window.print(); setTimeout(() => document.title = t, 500);
+  }
+  $('newBtn').onclick = $('mNew').onclick = newInvoice;
+  $('printBtn').onclick = $('mPrint').onclick = doPrint;
+
+  /* ---------- mobile tabs + fit-to-width preview ---------- */
+  function setView(v){
+    document.body.dataset.view = v;
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === v));
+    fit();
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { setView(b.dataset.tab); window.scrollTo(0,0); });
+
+  function fit(){
+    const holder = $('holder'), sheet = $('sheet');
+    const avail = holder.clientWidth; if (!avail) return;
+    const s = Math.min(1, avail / 794);
+    sheet.style.transform = `scale(${s})`;
+    holder.style.height = (sheet.offsetHeight * s) + 'px';
+  }
+  window.addEventListener('resize', fit);
+  window.addEventListener('beforeprint', () => { $('sheet').style.transform = 'none'; });
+  window.addEventListener('afterprint', fit);
+  document.querySelector('.inv-head img').addEventListener('load', fit);
+
+  load();
+})();
+</script>
+</body>
+</html>
