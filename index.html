@@ -209,17 +209,17 @@
       <div class="grid">
         <label>Installation / transport ₹<input id="install" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
         <label>Discount ₹<input id="discount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
-        <label>GST rate
+        <label>GST
+          <select id="gstType">
+            <option value="none">No GST</option>
+            <option value="intra">CGST + SGST (same state)</option>
+            <option value="inter">IGST (other state)</option>
+          </select>
+        </label>
+        <label id="gstRateWrap">GST rate
           <select id="gstRate">
             <option value="0">0%</option><option value="5">5%</option><option value="12">12%</option>
             <option value="18" selected>18%</option><option value="28">28%</option>
-          </select>
-        </label>
-        <label>GST type
-          <select id="gstType">
-            <option value="intra">CGST + SGST (same state)</option>
-            <option value="inter">IGST (other state)</option>
-            <option value="none">No GST</option>
           </select>
         </label>
         <label>Advance received ₹<input id="advance" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
@@ -236,7 +236,7 @@
       <summary><h2>Your company details</h2></summary>
       <p class="hint">Filled once, remembered in this browser.</p>
       <div class="grid">
-        <label class="full">Address<textarea id="coAddr" rows="2"></textarea></label>
+        <label class="full">Address<textarea id="coAddr" rows="3"></textarea></label>
         <label>Phone<input id="coPhone" type="tel" inputmode="tel"></label>
         <label>Email<input id="coEmail" type="email" inputmode="email"></label>
         <label class="full">GSTIN<input id="coGst" autocapitalize="characters"></label>
@@ -311,10 +311,11 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const LS_CO = 'norayza.company', LS_DRAFT = 'norayza.draft', LS_LAST = 'norayza.lastNo';
+  const LS_CO = 'norayza.company', LS_DRAFT = 'norayza.draft.v2', LS_LAST = 'norayza.lastNo';
 
   const TRACKS = ['2-Track Sliding Window','3-Track Sliding Window','2-Track Sliding Window with Mesh','3-Track Sliding Window with Mesh','Sliding Door','Fixed Glass','Openable Window','Ventilator'];
   const THICK = ['Jindal','Jindal 1.2 mm','Jindal 1.5 mm','Hindalco','Domal','Standard'];
+  const DEFAULT_ADDR = 'Aman Aashiyana, Sainath Society,\nGanesh Nagar, Vadgaonsheri,\nPune 411014';
   const DEFAULT_NOTE = 'Goods once sold will not be taken back.\nWarranty as per manufacturer terms.\nSubject to local jurisdiction.';
 
   const inr = n => '₹' + (Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -409,7 +410,7 @@
     let t = `<tr><td>Sub-total</td><td>${inr(sub)}</td></tr>`;
     if (inst) t += `<tr><td>Installation / transport</td><td>${inr(inst)}</td></tr>`;
     if (disc) t += `<tr><td>Discount</td><td>− ${inr(disc)}</td></tr>`;
-    t += `<tr><td>Taxable value</td><td>${inr(taxable)}</td></tr>`;
+    if (type !== 'none') t += `<tr><td>Taxable value</td><td>${inr(taxable)}</td></tr>`;
     if (type === 'intra') t += `<tr><td>CGST ${rate/2}%</td><td>${inr(tax/2)}</td></tr><tr><td>SGST ${rate/2}%</td><td>${inr(tax/2)}</td></tr>`;
     if (type === 'inter') t += `<tr><td>IGST ${rate}%</td><td>${inr(tax)}</td></tr>`;
     t += `<tr class="grand"><td>Total</td><td>${inr(total)}</td></tr>`;
@@ -418,7 +419,8 @@
     $('pWords').textContent = amountWords(total);
     $('mTotal').textContent = inr(total);
 
-    $('pTag').textContent = type === 'none' ? 'BILL OF SUPPLY' : 'GST TAX INVOICE';
+    $('pTag').textContent = type === 'none' ? '' : 'GST TAX INVOICE';
+    $('gstRateWrap').style.display = type === 'none' ? 'none' : '';
     $('pNo').textContent = $('invNo').value;
     $('pDate').textContent = fmtDate($('invDate').value);
     $('pCust').textContent = $('custName').value || '—';
@@ -455,6 +457,7 @@
     let c = {}, d = null;
     try { c = JSON.parse(localStorage.getItem(LS_CO)) || {}; d = JSON.parse(localStorage.getItem(LS_DRAFT)); } catch(_) {}
     coFields.forEach(k => $(k).value = c[k] || '');
+    if (!$('coAddr').value) $('coAddr').value = DEFAULT_ADDR;
     if (!coFields.some(k => c[k])) $('companyCard').open = true;
     if (d && d.items && d.items.length) { fields.forEach(k => { if (d[k] !== undefined) $(k).value = d[k]; }); items = d.items; }
     else blank();
